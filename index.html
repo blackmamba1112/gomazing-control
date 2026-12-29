@@ -15,6 +15,7 @@ article{overflow:hidden;border-radius:17px}article button{width:100%;border-radi
 nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,620px);background:#12161df7;border-top:1px solid #282c33;justify-content:space-around;padding:9px 3px calc(10px + env(safe-area-inset-bottom))}
 nav button{background:none;color:#979fad;flex-direction:column;font-size:11px;padding:5px;gap:5px}nav button svg{color:inherit;width:21px;height:21px}nav .active{color:#befb65}
 p{color:#aab1bf;font-size:13px;line-height:1.5}a{color:#befb65}
+[hidden]{display:none!important}.bar,.row{display:flex;align-items:center;gap:9px;margin:12px 0}.bar h2{margin:0}.bar button{color:#befb65;background:none;padding-left:0}.row button{flex:1;justify-content:center;text-align:center;align-self:stretch;overflow-wrap:anywhere}.result{white-space:pre-wrap;overflow-wrap:anywhere;background:#1a1e25;padding:18px;border-radius:16px;line-height:1.55;margin-bottom:16px}.loading{color:#befb65}.error{color:#ffbc9b}.wide,input{width:100%;justify-content:center;margin:10px 0}.primary{background:#befb65;color:#121820;font-weight:700}input{font:16px system-ui;color:white;background:#101419;border:1px solid #49515d;padding:15px;border-radius:14px}input:focus{outline:2px solid #befb65}nav button{min-width:0}body:has(input:focus) nav{display:none}
 </style></head><body>
 <header><img width="34" src="icon.svg" alt="">GOMAZING<span>CONTROL</span></header>
 <div class="hero"><svg viewBox="0 0 360 156" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -25,7 +26,7 @@ p{color:#aab1bf;font-size:13px;line-height:1.5}a{color:#befb65}
 <path fill="#131922" d="M0 125l59 8 70-12 57 16 93-15 81-16v50H0Z"/><path fill="#9298ab" d="M100 156l260-43v4Z"/>
 <path fill="#fff2bb" d="M192 78h5v2h-5zm0 7h5v2h-5zm120-16h4v2h-4zm0 8h4v2h-4zm8 0h4v2h-4z"/></svg>
 <small>GOMAZING RP</small><h1>Панель<br>управления</h1></div>
-<main></main><p id="note">Выбери действие. Ответ появится в личном чате с ботом.</p><nav></nav>
+<main></main><p id="note">Результаты появятся здесь. Важные действия потребуют подтверждения.</p><nav></nav>
 <script>
 const tg=window.Telegram?.WebApp;
 const paths=[
@@ -50,11 +51,90 @@ const paths=[
 const labels=['Онлайн','Поиск игрока','Репорты','Администраторы','Журнал действий','Начислить AW','Лидерство','Права администратора','Команды по уровням','Общий чат','Админ-чат','Личное сообщение','Рядом','Рация','Семья','Аукцион в порту','Статистика','Уведомления','Модерация','События','Промокод для сайта','Выдать предмет','Выдать деньги'];
 const tabs=['Главная','Игроки','Чаты','Управление'],pages=[[[0,2,9,16],[19,15,3,4,17]],[[1,0,2,18],[11,5,21,22,6,7]],[[9,10,12,13],[11,14,17]],[[16,3,5,15],[8,19,20,7,6,4,17]]];
 const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[([15,4,15,5][i-19]??i)]+'"/></svg>';
-function openAction(i){
- if(!tg||!tg.platform||tg.platform==='unknown'){document.querySelector('#note').innerHTML='Открой панель кнопкой в чате <a href="https://t.me/wesomees_bot">@wesomees_bot</a>.';document.querySelector('#note').scrollIntoView();return}
- tg.sendData(String(i))
+const api="https://gomazing-control-hub.moltengrouse129.chatgpt.site";
+const main=document.querySelector("main"),note=document.querySelector("#note"),hero=document.querySelector(".hero");
+let tab=0,active=-1,step='',pending=false,view=0;
+function element(type,txt,cls){
+ const el=document.createElement(type);el.textContent=txt;if(cls)el.className=cls;return el
 }
+function button(txt,fn,cls){const b=element('button',txt,cls);b.onclick=fn;return b}
+function back(){render(tab)}
+function detail(){
+ hero.hidden=true;note.hidden=true;main.replaceChildren();
+ const bar=element('div','','bar');
+ bar.append(button('‹ Назад',back),element('h2',labels[active]));
+ main.append(bar);tg?.BackButton?.show();scrollTo(0,0)
+}
+function openAction(i){
+ if(pending)return;
+ active=i;step='';request('open '+i)
+}
+function next(value){if(step&&!pending)request(step+' '+value)}
+async function call(path,body){
+ const res=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
+ if(res.status===403)throw Error('Сеанс недействителен. Отправь /start боту и открой панель кнопкой под его сообщением.');
+ if(res.status===409)throw Error('Сервер ещё обрабатывает запрос. Попробуй чуть позже.');
+ if(!res.ok)throw Error('Сервер не подтвердил действие. Проверь результат перед повтором.');
+ return res.json()
+}
+async function request(input){
+ const current=++view;
+ pending=true;detail();
+ const box=element('div','Связь с сервером…','result loading');main.append(box);
+ try{
+  if(!tg?.initData)throw Error('Для входа отправь /start боту @wesomees_bot. Нажми «Открыть панель» под новым сообщением.');
+  const id=crypto.randomUUID(),auth=tg.initData;
+  await call('/submit',{auth,id,input});
+  for(let n=0;n<21;n++){
+   await new Promise(resolve=>setTimeout(resolve,850));
+   if(current!==view)return;
+   const data=await call('/result',{auth,id});
+   if(current!==view)return;
+   if(data.waiting)continue;
+   step=id;draw(data);return
+  }
+  throw Error('Нет ответа от игры. Перед повтором проверь, выполнилось ли действие.')
+ }catch(err){
+  if(current!==view)return;
+  box.className='result error';box.textContent=err.message.startsWith('Failed')?'Связь прервалась. Проверь результат в игре.':err.message;
+  main.append(button('На главную',()=>render(0),'wide'))
+ }finally{if(current===view)pending=false}
+}
+function draw({text,rows}){
+ detail();const box=element('div',text,'result');main.append(box);
+ const list=rows?JSON.parse('['+rows+']'):[];
+ const flat=list.flat(),confirm=flat.includes('Подтвердить');
+ const input=flat.includes('Отмена')&&!confirm;
+ if(input){
+  const form=element('form',''),field=document.createElement('input');
+  field.placeholder='Введи ответ';field.autocomplete='off';field.maxLength=300;
+  const submit=element('button','Отправить','primary wide');
+  const msg=element('p','');
+  form.append(field,msg,submit);main.append(form);
+  form.onsubmit=e=>{
+   e.preventDefault();const val=field.value.trim();
+   if(!val||new TextEncoder().encode(val).length>320||val.startsWith('/')){msg.textContent='Введи текст без команды, до 320 байт.';return}
+   next(val)
+  }
+ }
+ for(const row of list){
+  const wrap=element('div','','row');
+  for(const entry of row){
+   const label=typeof entry==='string'?entry:entry.text;
+   const payload=typeof entry==='string'?entry:'report:'+entry.callback_data;
+   const fn=['Меню','Отмена'].includes(label)?back:()=>next(payload);
+   wrap.append(button(label,fn,label==='Подтвердить'?'primary':''))
+  }
+  main.append(wrap)
+ }
+ if(!list.length){
+  const chat=active>=9&&active<=14;
+  main.append(button(chat?'Ещё сообщение':'Обновить раздел',()=>openAction(active),'wide'));
+ }
+}
+tg?.BackButton?.onClick(back);
 function render(t){
+ view++;pending=false;tab=t;hero.hidden=false;note.hidden=false;tg?.BackButton?.hide();
  let [a,b]=pages[t],btn=i=>'<button onclick="openAction('+i+')">'+icon(i)+labels[i]+'</button>';
  document.querySelector('main').innerHTML='<h2>'+['Быстрый доступ','Игроки','Каналы','Управление'][t]+'</h2><section>'+a.map(btn).join('')+'</section><h2>'+['Сервер','Действия','Связь','Администрирование'][t]+'</h2><article>'+b.map(btn).join('')+'</article>';
  document.querySelector('nav').innerHTML=tabs.map((s,i)=>'<button class="'+(t===i?'active':'')+'" onclick="render('+i+')">'+icon([14,0,9,17][i])+s+'</button>').join('');
