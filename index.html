@@ -73,6 +73,7 @@ function next(value){if(step&&!pending)request(step+' '+value)}
 async function call(path,body){
  const res=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
  if(res.status===403)throw Error('Сеанс недействителен. Отправь /start боту и открой панель кнопкой под его сообщением.');
+ if(res.status===503)throw Error('Нет связи панели с игрой. Запрос не отправлен. В чате бота введи /help для управления кнопками.');
  if(res.status===409)throw Error('Сервер ещё обрабатывает запрос. Попробуй чуть позже.');
  if(!res.ok)throw Error('Сервер не подтвердил действие. Проверь результат перед повтором.');
  return res.json()
